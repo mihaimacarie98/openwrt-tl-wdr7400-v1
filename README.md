@@ -18,20 +18,25 @@ Only for hardware **v1**. Other versions have different flash contents.
 | 2.4 GHz access point | works with WPA2 and WPA3; about 60 Mbit/s internet download (1) |
 | 5 GHz access point | works with WPA2 and WPA3; about 80 Mbit/s internet download (1) |
 | 5 GHz as a Wi-Fi client (internet source) | works with WPA3 |
-| Internet through the wired WAN port | works at 1 Gbit link speed with DHCP; 5 GHz clients got about 100 Mbit/s, or 190 Mbit/s with software flow offloading (2) |
-| Updating with `sysupgrade` or LuCI | **not tested** |
+| Internet through the wired WAN port | works at 1 Gbit link speed with DHCP; 5 GHz clients got about 100 Mbit/s, or 190 Mbit/s with software flow offloading; wired clients mostly 260-365 Mbit/s with it (2) |
+| Updating with `sysupgrade` or LuCI | works, settings kept (one real update through the web interface's upload and install calls, same OpenWrt revision); see [Updating](#updating) |
 | Reset button | GPIO confirmed; the reset function is not tested |
 | Status LED | pin taken from the stock firmware; colour and behaviour not confirmed |
 
 (1) One PC with a Wi-Fi 6 card close to the router, short tests. The router's own internet
 came over its 5 GHz radio, so in the 5 GHz test both links shared one channel.
 
-(2) Same PC, with the cable in WAN. The CPU was fully busy in both cases, so it is the limit.
+(2) Same PC, with the cable in WAN. The CPU was fully busy in the 5 GHz tests and about 85% busy
+in the wired ones. The same PC got about 470 Mbit/s without this router.
 Turn it on under Network > Firewall > Software flow offloading. PPPoE was not tested.
 
 Set your country under Network > Wireless. Without it, 5 GHz does not start as an access point on
 radar (DFS) channels such as 100. With it, the radar check takes at least a minute before the
 network appears.
+
+Known problem: if the 5 GHz radio is an access point and a Wi-Fi client at the same time on a radar
+channel, the access point can stay off when the client link drops at the wrong moment.
+`wifi up radio0` brings it back. Avoid the combination if you can.
 
 The image includes LuCI, the firewall, WPA2/WPA3, PPPoE and IPv6. To fit in 8 MB it has no
 package manager, so extra packages must be built in.
@@ -60,6 +65,7 @@ REPO=/path/to/this/repository
 git apply $REPO/patches/0001-ath79-add-TP-Link-TL-WDR7400-v1.patch
 cp $REPO/config/feeds.conf feeds.conf
 ./scripts/feeds update -a && ./scripts/feeds install luci-light kmod-mtd-rw
+cp -r $REPO/files .        # memory settings, needed for updates
 cp $REPO/config/diffconfig .config && make defconfig && make -j$(nproc)
 OUT=bin/targets/ath79/generic
 cp $OUT/*wdr7400-v1-squashfs-sysupgrade.bin /some/folder/sysupgrade.bin
@@ -133,6 +139,22 @@ ssh root@192.168.1.1 'sh /tmp/write-uboot1.sh; cat /tmp/write-uboot1.log'
 Only restart once it says `RESULT: patched and verified` or `RESULT: original restored`.
 After that the router starts OpenWrt by itself. **Set a root password** at
 http://192.168.1.1 before you connect it to anything else.
+
+## Updating
+
+OpenWrt normally reserves 8 MB on routers with 64 MB of RAM. That leaves little room for a 7 MB
+update image. `files/etc/sysctl.d/20-wdr7400-memory.conf` lowers the reserve to 4 MB. It also turns
+off a temporary boost of that reserve, which had made the kernel kill `hostapd` under load.
+
+Build a new `sysupgrade.bin` as in step 1 and check it with `scripts/check_image.py`. Then install it
+under System > Backup / Flash Firmware. If the router runs an older build without that file, first run:
+
+```sh
+ssh root@192.168.1.1 'echo 4096 > /proc/sys/vm/min_free_kbytes; echo 0 > /proc/sys/vm/watermark_boost_factor'
+```
+
+The router can take about three minutes to come back. Do not unplug it, and keep the serial
+adapter at hand: the rescue below is the only way back if an update fails.
 
 ## Rescue and going back to stock
 
