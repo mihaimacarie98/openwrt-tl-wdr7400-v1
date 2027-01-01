@@ -1,0 +1,6 @@
+*.bin
+*.ko
+*.log
+*.img
+__pycache__/
+backup/

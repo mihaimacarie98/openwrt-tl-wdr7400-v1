@@ -1,0 +1,19 @@
+--- a/target/linux/ath79/dts/qca9563_tplink_tl-wdr7400-v1.dts
++++ b/target/linux/ath79/dts/qca9563_tplink_tl-wdr7400-v1.dts
+@@ -8,7 +8,7 @@
+ 
+ / {
+ 	compatible = "tplink,tl-wdr7400-v1", "qca,qca9563";
+-	model = "TP-Link TL-WDR7400 v1";
++	model = "TP-Link TL-WDR7400 v1 (installer)";
+ 
+ 	aliases {
+ 		label-mac-device = &eth0;
+@@ -122,7 +122,6 @@
+ 			};
+ 
+ 			partition@40000 {
+-				compatible = "tplink,firmware";
+ 				label = "firmware";
+ 				reg = <0x040000 0x7c0000>;
+ 			};

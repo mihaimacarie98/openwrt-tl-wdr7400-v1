@@ -1,0 +1,139 @@
+# OpenWrt for the TP-Link TL-WDR7400 v1 (experimental)
+
+An unofficial port of OpenWrt to the TL-WDR7400 **v1** (QCA9563, 64 MB RAM, 8 MB flash).
+
+> **This can permanently brick your router.** The last step rewrites the first 64 KB of
+> flash. If that write goes wrong, the only way back is to reprogram the flash chip
+> directly. Have a full backup and a 3.3 V SPI programmer with a chip clip first.
+> It has been tested on **one** router. There is no warranty.
+
+Only for hardware **v1**. Other versions have different flash contents.
+
+## Status
+
+| Feature | State |
+|---|---|
+| Boot from flash, settings kept after a restart | works |
+| Gigabit switch, WAN and LAN 1-4 | each port detected a cable; LAN traffic works |
+| 2.4 GHz and 5 GHz Wi-Fi | both radios scan; **client connections and speed not tested** |
+| Internet through the WAN port | **not tested** |
+| Updating with `sysupgrade` or LuCI | **not tested** |
+| Reset button | GPIO confirmed; the reset function is not tested |
+| Status LED | pin taken from the stock firmware; colour and behaviour not confirmed |
+
+The image includes LuCI, the firewall, WPA2/WPA3, PPPoE and IPv6. To fit in 8 MB it has no
+package manager, so extra packages must be built in.
+
+## Why the bootloader has to change
+
+The stock first-stage U-Boot checks an RSA signature on the firmware and refuses anything
+else. `scripts/patch_uboot1.py` changes 20 bytes so that check is skipped. The `slp` rescue
+prompt and the normal start-up code stay as they are. Details: [docs/hardware.md](docs/hardware.md).
+
+This repository contains no TP-Link code. You make the patched block from your own backup,
+and the script refuses any bootloader build other than the one it was written for.
+
+## You need
+
+- A 3.3 V USB serial adapter connected to the router's serial console
+- A PC connected to a LAN port, with the fixed address `192.168.1.10/24`
+- A Linux build environment for OpenWrt, and Python 3
+
+## 1. Build
+
+```sh
+git clone https://git.openwrt.org/openwrt/openwrt.git && cd openwrt
+git checkout 063a4421bae34c68c6a0bde6ba185d9148f9bc44
+REPO=/path/to/this/repository
+git apply $REPO/patches/0001-ath79-add-TP-Link-TL-WDR7400-v1.patch
+cp $REPO/config/feeds.conf feeds.conf
+./scripts/feeds update -a && ./scripts/feeds install luci-light kmod-mtd-rw
+cp $REPO/config/diffconfig .config && make defconfig && make -j$(nproc)
+OUT=bin/targets/ath79/generic
+cp $OUT/*wdr7400-v1-squashfs-sysupgrade.bin /some/folder/sysupgrade.bin
+cp $(find build_dir -name mtd-rw.ko | head -1) /some/folder/
+
+# The rescue image must also start while stock firmware is still in flash
+git apply $REPO/patches/rescue-image.patch
+make target/linux/install
+cp $OUT/*wdr7400-v1-initramfs-kernel.bin /some/folder/rescue.bin
+git apply -R $REPO/patches/rescue-image.patch
+```
+
+Keep `sysupgrade.bin`, `rescue.bin` and `mtd-rw.ko` from the same build.
+
+## 2. Start the rescue system from RAM (writes nothing)
+
+1. On the PC: `python3 scripts/serve_tftp.py rescue.bin 192.168.1.10 192.168.1.1`
+2. Open the serial console at **120192 baud**. 115200 may show garbage in the bootloader.
+3. Power on the router while typing `slp` repeatedly until `ath>` appears, then press Ctrl-C.
+4. Enter:
+   ```
+   setenv ipaddr 192.168.1.1
+   setenv serverip 192.168.1.10
+   tftpboot 0x82000000 wdr7400.bin
+   bootm 0x82000000
+   ```
+   The network link can take about a minute, so time-outs at first are normal.
+5. Switch the console to **115200 baud**. After about 30 seconds, `ssh root@192.168.1.1` works.
+
+**Never** run `erase`, `cp`, `progmac`, `httpd` or `run lu`, `run lf`, `run lk` at the `ath>` prompt.
+
+## 3. Back up everything
+
+```sh
+ssh root@192.168.1.1 'cat /dev/mtd0 /dev/mtd1 /dev/mtd2 /dev/mtd3 /dev/mtd4 /dev/mtd5 /dev/mtd6' > full1.bin
+ssh root@192.168.1.1 'cat /dev/mtd0 /dev/mtd1 /dev/mtd2 /dev/mtd3 /dev/mtd4 /dev/mtd5 /dev/mtd6' > full2.bin
+cmp full1.bin full2.bin && ls -l full1.bin      # no difference, exactly 8388608 bytes
+python3 scripts/check_image.py sysupgrade.bin full1.bin root
+python3 scripts/patch_uboot1.py full1.bin uboot1-patched.bin
+python3 scripts/test_patch.py full1.bin         # optional, needs: pip install unicorn
+head -c 65536 full1.bin > uboot1-original.bin
+```
+
+Stop if any command reports a problem. Store the backup somewhere safe and **never publish
+it**: it holds your Wi-Fi passwords, MAC address and radio calibration.
+
+## 4. Write OpenWrt, and test it before touching the bootloader
+
+```sh
+scp -O sysupgrade.bin root@192.168.1.1:/tmp/fw.bin
+ssh root@192.168.1.1 'sysupgrade -T /tmp/fw.bin && mtd write /tmp/fw.bin firmware && head -c $(wc -c < /tmp/fw.bin) /dev/mtd6 | sha256sum; sha256sum /tmp/fw.bin'
+```
+
+Both checksums must match. Then run `reboot`, catch the `ath>` prompt with `slp` again, and enter:
+
+```
+jmpaddr 0x9f030000
+```
+
+OpenWrt must now start from flash. If it does not, go back to step 2. Do not continue until it does.
+
+## 5. Patch the bootloader
+
+This is the risky step. Do not interrupt the power.
+
+```sh
+scp -O uboot1-patched.bin uboot1-original.bin mtd-rw.ko scripts/write-uboot1.sh root@192.168.1.1:/tmp/
+ssh root@192.168.1.1 'sh /tmp/write-uboot1.sh; cat /tmp/write-uboot1.log'
+```
+
+Only restart once it says `RESULT: patched and verified` or `RESULT: original restored`.
+After that the router starts OpenWrt by itself. **Set a root password** at
+http://192.168.1.1 before you connect it to anything else.
+
+## Rescue and going back to stock
+
+Repeat step 2; the `slp` prompt still works after the patch. From the rescue system:
+
+- OpenWrt again: repeat the commands in step 4.
+- Stock firmware (this route has not been tested):
+  `tail -c +262145 full1.bin > stock.bin`, copy it to `/tmp`, then `mtd write /tmp/stock.bin firmware`.
+  The patched first block can stay.
+
+Do not install stock TP-Link images, or OpenWrt images for other models, from the web page.
+
+## Licence
+
+GPL-2.0-only, except the device tree file, which is GPL-2.0-or-later OR MIT.
+Not connected with TP-Link or the OpenWrt project.

@@ -1,0 +1,306 @@
+diff --git a/target/linux/ath79/dts/qca9563_tplink_tl-wdr7400-v1.dts b/target/linux/ath79/dts/qca9563_tplink_tl-wdr7400-v1.dts
+new file mode 100644
+index 0000000..69e8cae
+--- /dev/null
++++ b/target/linux/ath79/dts/qca9563_tplink_tl-wdr7400-v1.dts
+@@ -0,0 +1,246 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
++
++#include "qca956x.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	compatible = "tplink,tl-wdr7400-v1", "qca,qca9563";
++	model = "TP-Link TL-WDR7400 v1";
++
++	aliases {
++		label-mac-device = &eth0;
++		led-boot = &led_status;
++		led-failsafe = &led_status;
++		led-running = &led_status;
++		led-upgrade = &led_status;
++	};
++
++	leds {
++		compatible = "gpio-leds";
++
++		led_status: status {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_GREEN>;
++			gpios = <&gpio 21 GPIO_ACTIVE_LOW>;
++			default-state = "on";
++		};
++	};
++
++	keys {
++		compatible = "gpio-keys";
++
++		reset {
++			label = "reset";
++			linux,code = <KEY_RESTART>;
++			gpios = <&gpio 1 GPIO_ACTIVE_LOW>;
++			debounce-interval = <60>;
++		};
++	};
++};
++
++&uart {
++	status = "okay";
++};
++
++&spi {
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <25000000>;
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			partition@0 {
++				label = "u-boot";
++				reg = <0x000000 0x010000>;
++				read-only;
++			};
++
++			partition@10000 {
++				label = "factory-boot-tail";
++				reg = <0x010000 0x00d800>;
++				read-only;
++			};
++
++			partition@1d800 {
++				label = "factory_info";
++				reg = <0x01d800 0x000800>;
++				read-only;
++
++				nvmem-layout {
++					compatible = "fixed-layout";
++					#address-cells = <1>;
++					#size-cells = <1>;
++
++					macaddr_info_d: macaddr@d {
++						compatible = "mac-base";
++						reg = <0xd 0x6>;
++						#nvmem-cell-cells = <1>;
++					};
++				};
++			};
++
++			partition@1e000 {
++				label = "art";
++				reg = <0x01e000 0x002000>;
++				read-only;
++
++				nvmem-layout {
++					compatible = "fixed-layout";
++					#address-cells = <1>;
++					#size-cells = <1>;
++
++					cal_art_0: calibration@0 {
++						reg = <0x0 0x440>;
++					};
++
++					cal_art_1000: calibration@1000 {
++						reg = <0x1000 0x844>;
++					};
++				};
++			};
++
++			partition@20000 {
++				label = "stock-config";
++				reg = <0x020000 0x010000>;
++				read-only;
++			};
++
++			/* second-stage U-Boot; the copy in u-boot jumps into this one */
++			partition@30000 {
++				label = "u-boot2";
++				reg = <0x030000 0x010000>;
++				read-only;
++			};
++
++			partition@40000 {
++				compatible = "tplink,firmware";
++				label = "firmware";
++				reg = <0x040000 0x7c0000>;
++			};
++		};
++	};
++};
++
++&mdio0 {
++	status = "okay";
++
++	ethernet-switch@1d {
++		compatible = "realtek,rtl8365mb";
++		reg = <29>;
++
++		mdio {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			swp0: ethernet-phy@0 {
++				reg = <0>;
++			};
++
++			swp1: ethernet-phy@1 {
++				reg = <1>;
++			};
++
++			swp2: ethernet-phy@2 {
++				reg = <2>;
++			};
++
++			swp3: ethernet-phy@3 {
++				reg = <3>;
++			};
++
++			swp4: ethernet-phy@4 {
++				reg = <4>;
++			};
++		};
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				label = "wan";
++				phy-handle = <&swp0>;
++				nvmem-cells = <&macaddr_info_d 1>;
++				nvmem-cell-names = "mac-address";
++			};
++
++			port@1 {
++				reg = <1>;
++				label = "lan1";
++				phy-handle = <&swp1>;
++			};
++
++			port@2 {
++				reg = <2>;
++				label = "lan2";
++				phy-handle = <&swp2>;
++			};
++
++			port@3 {
++				reg = <3>;
++				label = "lan3";
++				phy-handle = <&swp3>;
++			};
++
++			port@4 {
++				reg = <4>;
++				label = "lan4";
++				phy-handle = <&swp4>;
++			};
++
++			port@6 {
++				reg = <6>;
++				label = "cpu";
++				phy-mode = "sgmii";
++				ethernet = <&eth0>;
++
++				fixed-link {
++					speed = <1000>;
++					full-duplex;
++				};
++			};
++		};
++	};
++};
++
++&eth0 {
++	status = "okay";
++
++	phy-mode = "sgmii";
++
++	nvmem-cells = <&macaddr_info_d 0>;
++	nvmem-cell-names = "mac-address";
++
++	fixed-link {
++		speed = <1000>;
++		full-duplex;
++	};
++};
++
++&pcie {
++	status = "okay";
++
++	wifi@0,0 {
++		compatible = "qcom,ath10k";
++		reg = <0x0000 0 0 0 0>;
++		nvmem-cells = <&macaddr_info_d 2>, <&cal_art_1000>;
++		nvmem-cell-names = "mac-address", "calibration";
++	};
++};
++
++&wmac {
++	status = "okay";
++
++	nvmem-cells = <&macaddr_info_d 0>, <&cal_art_0>;
++	nvmem-cell-names = "mac-address", "calibration";
++};
+diff --git a/target/linux/ath79/generic/base-files/etc/board.d/02_network b/target/linux/ath79/generic/base-files/etc/board.d/02_network
+index a55fac4..ca5c8e8 100644
+--- a/target/linux/ath79/generic/base-files/etc/board.d/02_network
++++ b/target/linux/ath79/generic/base-files/etc/board.d/02_network
+@@ -631,6 +631,9 @@ ath79_setup_interfaces()
+ 		ucidef_add_switch "switch0" \
+ 			"0@eth0" "3:lan:1" "4:lan:2"
+ 		;;
++	tplink,tl-wdr7400-v1)
++		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"
++		;;
+ 	*)
+ 		ucidef_set_interfaces_lan_wan "eth0" "eth1"
+ 		;;
+diff --git a/target/linux/ath79/image/generic-tp-link.mk b/target/linux/ath79/image/generic-tp-link.mk
+index ea449a0..3acf056 100644
+--- a/target/linux/ath79/image/generic-tp-link.mk
++++ b/target/linux/ath79/image/generic-tp-link.mk
+@@ -938,3 +938,35 @@ define Device/tplink_wbs510-v2
+   TPLINK_BOARD_ID := WBS510V2
+ endef
+ TARGET_DEVICES += tplink_wbs510-v2
++
++# The SLP U-Boot reads load/entry/length from non-standard header offsets:
++# second stage 0x18/0x1c/0x5c, first stage 0x48/0x4c/0x68 (data at 0x200).
++# They only overlap the vendor/version/md5 fields, which Linux ignores.
++define Build/tplink-slp-header
++	for o in 24 28 72 76; do \
++		printf '\200\006\000\000' | dd of=$@ bs=1 seek=$$o conv=notrunc 2>/dev/null; \
++	done
++	for o in 92 104; do \
++		dd if=$@ bs=1 skip=132 count=4 2>/dev/null > $@.len; \
++		dd if=$@.len of=$@ bs=1 seek=$$o conv=notrunc 2>/dev/null; \
++	done
++	rm -f $@.len
++endef
++
++define Device/tplink_tl-wdr7400-v1
++  $(Device/tplink-8mlzma)
++  SOC := qca9563
++  DEVICE_MODEL := TL-WDR7400
++  DEVICE_VARIANT := v1
++  TPLINK_HWID := 0x74000001
++  IMAGE_SIZE := 7936k
++  LOADER_TYPE := bin
++  KERNEL_INITRAMFS := kernel-bin | append-dtb | lzma | loader-kernel | lzma | \
++	tplink-v1-header | tplink-slp-header
++  DEVICE_PACKAGES := kmod-dsa-rtl8365mb kmod-ath10k-ct-smallbuffers \
++	ath10k-firmware-qca988x-ct
++  IMAGES := sysupgrade.bin
++  IMAGE/sysupgrade.bin := tplink-v1-image sysupgrade | tplink-slp-header | \
++	check-size | append-metadata
++endef
++TARGET_DEVICES += tplink_tl-wdr7400-v1
