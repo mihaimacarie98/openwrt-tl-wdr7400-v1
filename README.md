@@ -15,11 +15,21 @@ Only for hardware **v1**. Other versions have different flash contents.
 |---|---|
 | Boot from flash, settings kept after a restart | works |
 | Gigabit switch, WAN and LAN 1-4 | each port detected a cable; LAN traffic works |
-| 2.4 GHz and 5 GHz Wi-Fi | both radios scan; **client connections and speed not tested** |
-| Internet through the WAN port | **not tested** |
+| 2.4 GHz access point | works with WPA2 and WPA3; about 60 Mbit/s internet download (1) |
+| 5 GHz access point | works with WPA2 and WPA3; about 80 Mbit/s internet download (1) |
+| 5 GHz as a Wi-Fi client (internet source) | works with WPA3 |
+| Internet through the wired WAN port | **not tested** |
 | Updating with `sysupgrade` or LuCI | **not tested** |
 | Reset button | GPIO confirmed; the reset function is not tested |
 | Status LED | pin taken from the stock firmware; colour and behaviour not confirmed |
+
+(1) One PC with a Wi-Fi 6 card close to the router, short tests. The router's own internet
+came over its 5 GHz radio, so in the 5 GHz test both links shared one channel. Expect different
+numbers with a wired WAN.
+
+Set your country under Network > Wireless. Without it, 5 GHz does not start as an access point on
+radar (DFS) channels such as 100. With it, the radar check takes at least a minute before the
+network appears.
 
 The image includes LuCI, the firewall, WPA2/WPA3, PPPoE and IPv6. To fit in 8 MB it has no
 package manager, so extra packages must be built in.
