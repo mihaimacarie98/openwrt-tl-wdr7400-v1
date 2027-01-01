@@ -18,14 +18,16 @@ Only for hardware **v1**. Other versions have different flash contents.
 | 2.4 GHz access point | works with WPA2 and WPA3; about 60 Mbit/s internet download (1) |
 | 5 GHz access point | works with WPA2 and WPA3; about 80 Mbit/s internet download (1) |
 | 5 GHz as a Wi-Fi client (internet source) | works with WPA3 |
-| Internet through the wired WAN port | **not tested** |
+| Internet through the wired WAN port | works at 1 Gbit link speed with DHCP; 5 GHz clients got about 100 Mbit/s, or 190 Mbit/s with software flow offloading (2) |
 | Updating with `sysupgrade` or LuCI | **not tested** |
 | Reset button | GPIO confirmed; the reset function is not tested |
 | Status LED | pin taken from the stock firmware; colour and behaviour not confirmed |
 
 (1) One PC with a Wi-Fi 6 card close to the router, short tests. The router's own internet
-came over its 5 GHz radio, so in the 5 GHz test both links shared one channel. Expect different
-numbers with a wired WAN.
+came over its 5 GHz radio, so in the 5 GHz test both links shared one channel.
+
+(2) Same PC, with the cable in WAN. The CPU was fully busy in both cases, so it is the limit.
+Turn it on under Network > Firewall > Software flow offloading. PPPoE was not tested.
 
 Set your country under Network > Wireless. Without it, 5 GHz does not start as an access point on
 radar (DFS) channels such as 100. With it, the radar check takes at least a minute before the
