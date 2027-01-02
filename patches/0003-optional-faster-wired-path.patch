@@ -1,0 +1,114 @@
+diff --git a/target/linux/ath79/files/drivers/net/ethernet/atheros/ag71xx/ag71xx_main.c b/target/linux/ath79/files/drivers/net/ethernet/atheros/ag71xx/ag71xx_main.c
+index 62c36a1..52250b6 100644
+--- a/target/linux/ath79/files/drivers/net/ethernet/atheros/ag71xx/ag71xx_main.c
++++ b/target/linux/ath79/files/drivers/net/ethernet/atheros/ag71xx/ag71xx_main.c
+@@ -32,6 +32,21 @@ static int ag71xx_msg_level = -1;
+ module_param_named(msg_level, ag71xx_msg_level, int, 0);
+ MODULE_PARM_DESC(msg_level, "Message level (-1=defaults,0=none,...,16=all)");
+ 
++static unsigned int ag71xx_napi_weight = AG71XX_NAPI_WEIGHT;
++
++static int ag71xx_set_napi_weight(const char *val, const struct kernel_param *kp)
++{
++	return param_set_uint_minmax(val, kp, 1, NAPI_POLL_WEIGHT);
++}
++
++static const struct kernel_param_ops ag71xx_napi_weight_ops = {
++	.set = ag71xx_set_napi_weight,
++	.get = param_get_uint,
++};
++
++module_param_cb(napi_weight, &ag71xx_napi_weight_ops, &ag71xx_napi_weight, 0644);
++MODULE_PARM_DESC(napi_weight, "NAPI poll weight, 1-64 (default: 32)");
++
+ #define ETH_SWITCH_HEADER_LEN	2
+ 
+ static int ag71xx_tx_packets(struct ag71xx *ag, bool flush, int budget);
+@@ -1381,6 +1396,11 @@ static int ag71xx_poll(struct napi_struct *napi, int limit)
+ 	int tx_done;
+ 	int rx_done;
+ 
++	/* The core has already read the weight for this call, so a new value
++	 * applies from the next one.
++	 */
++	napi->weight = READ_ONCE(ag71xx_napi_weight);
++
+ 	tx_done = ag71xx_tx_packets(ag, false, limit);
+ 
+ 	DBG("%s: processing RX ring\n", dev->name);
+diff --git a/target/linux/ath79/patches-6.18/950-net-dsa-optional-direct-rx.patch b/target/linux/ath79/patches-6.18/950-net-dsa-optional-direct-rx.patch
+new file mode 100644
+index 0000000..3bee359
+--- /dev/null
++++ b/target/linux/ath79/patches-6.18/950-net-dsa-optional-direct-rx.patch
+@@ -0,0 +1,70 @@
++From: local <local@localhost>
++Subject: [PATCH] net: dsa: optional direct delivery of received packets
++
++Every packet received on a DSA user port is queued to that port's gro_cells
++and, with GRO on, checksummed in software when the conduit has no receive
++checksum offload.
++
++Add dsa_core.rx_direct (writable, off by default) to pass the skb to
++netif_receive_skb() from dsa_switch_rcv() instead. This skips GRO on the
++user ports.
++---
++--- a/net/dsa/tag.c
+++++ b/net/dsa/tag.c
++@@ -19,6 +19,11 @@
++ static LIST_HEAD(dsa_tag_drivers_list);
++ static DEFINE_MUTEX(dsa_tag_drivers_lock);
++ 
+++static bool rx_direct;
+++module_param(rx_direct, bool, 0644);
+++MODULE_PARM_DESC(rx_direct,
+++		 "Deliver received packets without gro_cells, skipping GRO (default: off)");
+++
++ /* Determine if we should defer delivery of skb until we have a rx timestamp.
++  *
++  * Called from dsa_switch_rcv. For now, this will only work if tagging is
++@@ -51,6 +56,27 @@
++ 	return ds->ops->port_rxtstamp(ds, p->dp->index, skb, type);
++ }
++ 
+++/* Can the skb go up the stack from within dsa_switch_rcv() instead of being
+++ * queued to the user port's gro_cells? Anything unusual takes the queued path.
+++ */
+++static bool dsa_skb_can_rx_direct(const struct sk_buff *skb)
+++{
+++	if (!READ_ONCE(rx_direct))
+++		return false;
+++
+++	/* Only nest inside a softirq receive, not on a task's stack */
+++	if (!in_serving_softirq())
+++		return false;
+++
+++	/* gro_cells_receive() drops and counts packets for a downed port.
+++	 * A user port which is itself a DSA conduit would recurse into us.
+++	 */
+++	if (!(skb->dev->flags & IFF_UP) || netdev_uses_dsa(skb->dev))
+++		return false;
+++
+++	return !skb_shared(skb) && !skb_cloned(skb) && !skb->sk;
+++}
+++
++ static int dsa_switch_rcv(struct sk_buff *skb, struct net_device *dev,
++ 			  struct packet_type *pt, struct net_device *unused)
++ {
++@@ -120,7 +146,15 @@
++ 	if (dsa_skb_defer_rx_timestamp(p, skb))
++ 		return 0;
++ 
++-	gro_cells_receive(&p->gcells, skb);
+++	if (dsa_skb_can_rx_direct(skb)) {
+++		/* As in gro_cells_receive(): the offset still refers to the
+++		 * conduit's view of the frame, let the core set it again.
+++		 */
+++		skb_unset_transport_header(skb);
+++		netif_receive_skb(skb);
+++	} else {
+++		gro_cells_receive(&p->gcells, skb);
+++	}
++ 
++ 	return 0;
++ }

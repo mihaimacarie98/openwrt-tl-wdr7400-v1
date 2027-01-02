@@ -18,7 +18,7 @@ Only for hardware **v1**. Other versions have different flash contents.
 | 2.4 GHz access point | works with WPA2 and WPA3; about 60 Mbit/s internet download (1) |
 | 5 GHz access point | works with WPA2 and WPA3; about 80 Mbit/s internet download (1) |
 | 5 GHz as a Wi-Fi client (internet source) | works with WPA3 |
-| Internet through the wired WAN port | works at 1 Gbit link speed with DHCP; 5 GHz clients got about 100 Mbit/s, or 190 Mbit/s with software flow offloading; wired clients mostly 260-365 Mbit/s with it (2) |
+| Internet through the wired WAN port | works at 1 Gbit link speed with DHCP; 5 GHz clients got about 100 Mbit/s, or 190 Mbit/s with software flow offloading; wired clients mostly 260-370 Mbit/s with it (2), or more with the [optional speed patch](#optional-faster-wired-connections) |
 | Updating with `sysupgrade` or LuCI | works, settings kept (one real update through the web interface's upload and install calls, same OpenWrt revision); see [Updating](#updating) |
 | Reset button | GPIO confirmed; the reset function is not tested |
 | Status LED | white, works |
@@ -69,6 +69,8 @@ git checkout 063a4421bae34c68c6a0bde6ba185d9148f9bc44
 REPO=/path/to/this/repository
 git apply $REPO/patches/0001-ath79-add-TP-Link-TL-WDR7400-v1.patch
 git apply $REPO/patches/0002-ath79-pcie-set-up-the-forwarding-windows.patch
+# Optional, see "Optional: faster wired connections":
+# git apply $REPO/patches/0003-optional-faster-wired-path.patch
 cp $REPO/config/feeds.conf feeds.conf
 ./scripts/feeds update -a && ./scripts/feeds install luci-light kmod-mtd-rw
 cp -r $REPO/files .        # memory settings, needed for updates
@@ -161,6 +163,33 @@ ssh root@192.168.1.1 'echo 4096 > /proc/sys/vm/min_free_kbytes; echo 0 > /proc/s
 
 The router can take about three minutes to come back. Do not unplug it, and keep the serial
 adapter at hand: the rescue below is the only way back if an update fails.
+
+## Optional: faster wired connections
+
+`patches/0003-optional-faster-wired-path.patch` adds a switch named `rx_direct`. It passes packets from
+the Ethernet switch straight on instead of queueing and bundling them (GRO) first. It is off by default.
+To turn it on at every start, add this line to `/etc/rc.local` above `exit 0`:
+
+```sh
+echo Y > /sys/module/dsa_core/parameters/rx_direct
+```
+
+Results on one router, one PC, four connections, software flow offloading on:
+
+| Test | Off | On |
+|---|---|---|
+| WAN to LAN, local server | 554-605 Mbit/s | 840-902 Mbit/s |
+| LAN to WAN, local server | 657-658 Mbit/s | 804-809 Mbit/s |
+| Internet download | 319-368 Mbit/s | 154-477 Mbit/s |
+
+The internet line itself varied between 363 and 499 Mbit/s without the router. The two slowest results
+with the switch on (154 and 292) came right after a restart, with the CPU about half idle.
+
+Five minutes of full load, and 5 GHz and wired load together, ran without errors. Longer runs, IPv6,
+PPPoE and VLANs were not tested. This patch is not part of the OpenWrt pull requests.
+
+The patch also adds `/sys/module/ag71xx_legacy/parameters/napi_weight`. Raising it to 64 brought no gain,
+so leave it at 32.
 
 ## Rescue and going back to stock
 
