@@ -16,7 +16,7 @@ Only for hardware **v1**. Other versions have different flash contents.
 | Boot from flash, settings kept after a restart | works |
 | Gigabit switch, WAN and LAN 1-4 | each port detected a cable; LAN traffic works |
 | 2.4 GHz access point | works with WPA2 and WPA3; about 60 Mbit/s internet download (1) |
-| 5 GHz access point | works with WPA2 and WPA3; about 80 Mbit/s internet download (1); **can crash under heavy wired load**, see below |
+| 5 GHz access point | works with WPA2 and WPA3; about 80 Mbit/s internet download (1) |
 | 5 GHz as a Wi-Fi client (internet source) | works with WPA3 |
 | Internet through the wired WAN port | works at 1 Gbit link speed with DHCP; 5 GHz clients got about 100 Mbit/s, or 190 Mbit/s with software flow offloading; wired clients mostly 260-365 Mbit/s with it (2) |
 | Updating with `sysupgrade` or LuCI | works, settings kept (one real update through the web interface's upload and install calls, same OpenWrt revision); see [Updating](#updating) |
@@ -34,9 +34,10 @@ Set your country under Network > Wireless. Without it, 5 GHz does not start as a
 radar (DFS) channels such as 100. With it, the radar check takes at least a minute before the
 network appears.
 
-Known problem: heavy traffic on the wired ports can crash the 5 GHz radio, and it may stay off until a
-restart. The cause is in OpenWrt's PCIe driver: the radio cannot write to the first 1 MiB of RAM. A fix
-is being tested. Details are in the [pull request](https://github.com/openwrt/openwrt/pull/28226).
+If you built an image before 2 January 2027, build it again. Heavy traffic on the wired ports could
+crash the 5 GHz radio, which then stayed off until a restart. The cause is in OpenWrt's PCIe driver:
+the radio could not write to the first 1 MiB of RAM. `patches/0002-ath79-pcie-set-up-the-forwarding-windows.patch`
+fixes it and is also a [pull request](https://github.com/openwrt/openwrt/pull/28247) for OpenWrt.
 
 Known problem: if the 5 GHz radio is an access point and a Wi-Fi client at the same time on a radar
 channel, the access point can stay off when the client link drops at the wrong moment.
@@ -67,6 +68,7 @@ git clone https://git.openwrt.org/openwrt/openwrt.git && cd openwrt
 git checkout 063a4421bae34c68c6a0bde6ba185d9148f9bc44
 REPO=/path/to/this/repository
 git apply $REPO/patches/0001-ath79-add-TP-Link-TL-WDR7400-v1.patch
+git apply $REPO/patches/0002-ath79-pcie-set-up-the-forwarding-windows.patch
 cp $REPO/config/feeds.conf feeds.conf
 ./scripts/feeds update -a && ./scripts/feeds install luci-light kmod-mtd-rw
 cp -r $REPO/files .        # memory settings, needed for updates
