@@ -16,12 +16,12 @@ Only for hardware **v1**. Other versions have different flash contents.
 | Boot from flash, settings kept after a restart | works |
 | Gigabit switch, WAN and LAN 1-4 | each port detected a cable; LAN traffic works |
 | 2.4 GHz access point | works with WPA2 and WPA3; about 60 Mbit/s internet download (1) |
-| 5 GHz access point | works with WPA2 and WPA3; about 80 Mbit/s internet download (1) |
+| 5 GHz access point | works with WPA2 and WPA3; about 80 Mbit/s internet download (1); **can crash under heavy wired load**, see below |
 | 5 GHz as a Wi-Fi client (internet source) | works with WPA3 |
 | Internet through the wired WAN port | works at 1 Gbit link speed with DHCP; 5 GHz clients got about 100 Mbit/s, or 190 Mbit/s with software flow offloading; wired clients mostly 260-365 Mbit/s with it (2) |
 | Updating with `sysupgrade` or LuCI | works, settings kept (one real update through the web interface's upload and install calls, same OpenWrt revision); see [Updating](#updating) |
 | Reset button | GPIO confirmed; the reset function is not tested |
-| Status LED | pin taken from the stock firmware; colour and behaviour not confirmed |
+| Status LED | white, works |
 
 (1) One PC with a Wi-Fi 6 card close to the router, short tests. The router's own internet
 came over its 5 GHz radio, so in the 5 GHz test both links shared one channel.
@@ -33,6 +33,10 @@ Turn it on under Network > Firewall > Software flow offloading. PPPoE was not te
 Set your country under Network > Wireless. Without it, 5 GHz does not start as an access point on
 radar (DFS) channels such as 100. With it, the radar check takes at least a minute before the
 network appears.
+
+Known problem: heavy traffic on the wired ports can crash the 5 GHz radio, and it may stay off until a
+restart. The cause is in OpenWrt's PCIe driver: the radio cannot write to the first 1 MiB of RAM. A fix
+is being tested. Details are in the [pull request](https://github.com/openwrt/openwrt/pull/28226).
 
 Known problem: if the 5 GHz radio is an access point and a Wi-Fi client at the same time on a radar
 channel, the access point can stay off when the client link drops at the wrong moment.

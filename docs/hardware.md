@@ -10,7 +10,8 @@ Found by reading one router's own flash, boot log and bootloader code.
 | Switch | RTL8367S, MDIO address 29, SGMII to eth0, CPU port 6 |
 | Ports | switch port 0 = WAN, 1-4 = LAN 1-4 |
 | Reset button | GPIO 1, active low |
-| Status LED | GPIO 21, active low (from the stock kernel module) |
+| Status LED | white, GPIO 21, active low |
+| Serial header | J1, next to the flash chip U2; pin 1 is at the triangle: TX, RX, GND, 3.3 V (do not connect 3.3 V) |
 | Serial | bootloader about 120192 baud (117500-125000 was clean), Linux 115200, 8N1 |
 
 ## Flash layout
@@ -24,7 +25,7 @@ Found by reading one router's own flash, boot log and bootloader code.
 | 0x030000 | 0x10000 | second-stage U-Boot |
 | 0x040000 | 0x7c0000 | firmware |
 
-MAC addresses used: base for LAN and 2.4 GHz, +1 for WAN, +2 for 5 GHz. The +1 for WAN is a choice, not read from stock.
+MAC addresses used: base for LAN and 2.4 GHz, +1 for WAN, +2 for 5 GHz. The stock firmware uses the same addresses.
 
 ## Boot sequence
 
